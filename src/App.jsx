@@ -192,20 +192,44 @@ export default function App() {
   XLSX.utils.book_append_sheet(wb, ws2, '彙總表')
   XLSX.writeFile(wb, `出貨記錄_${selectedMonth}.xlsx`)
 }
-  function exportExpenseExcel() {
-    const filtered = expenses.filter(e => e.date.slice(0,7) === selectedMonth)
-    if (filtered.length === 0) { alert('本月沒有支出記錄'); return }
-    const rows = filtered.map(e => ({
-      日期: e.date,
-      紀錄人: e.recorder,
-      類別: e.type,
-      金額: e.amount,
-      備註: e.note || ''
-    }))
-    const ws = XLSX.utils.json_to_sheet(rows)
-    const wb = XLSX.utils.book_new()
-    XLSX.utils.book_append_sheet(wb, ws, '支出記錄')
-    XLSX.writeFile(wb, `支出記錄_${selectedMonth}.xlsx`)
+ function exportExpenseExcel() {
+  const filtered = expenses.filter(e => e.date.slice(0,7) === selectedMonth)
+  if (filtered.length === 0) { alert('本月沒有支出記錄'); return }
+
+  // 第一張：原始記錄
+  const rows = filtered.map(e => ({
+    日期: e.date,
+    紀錄人: e.recorder,
+    類別: e.type,
+    金額: Number(e.amount),
+    備註: e.note || ''
+  }))
+
+  // 第二張：小淇、雪莉各自的支出總計
+  const types = ['運費', '稅金', '包材', '其他']
+  const people = ['小淇', '雪莉']
+  const personRows = people.map(p => {
+    const mine = filtered.filter(e => e.recorder === p)
+    const row = { 紀錄人: p }
+    types.forEach(t => {
+      row[t] = mine
+        .filter(e => e.type === t)
+        .reduce((sum, e) => sum + Number(e.amount), 0)
+    })
+    row['總計'] = mine.reduce((sum, e) => sum + Number(e.amount), 0)
+    return row
+  })
+  const totalRow = { 紀錄人: '合計' }
+  types.forEach(t => {
+    totalRow[t] = personRows.reduce((sum, r) => sum + r[t], 0)
+  })
+  totalRow['總計'] = personRows.reduce((sum, r) => sum + r['總計'], 0)
+  personRows.push(totalRow)
+
+  const wb = XLSX.utils.book_new()
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), '支出記錄')
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(personRows), '各人支出總計')
+  XLSX.writeFile(wb, `支出記錄_${selectedMonth}.xlsx`)
   }
 
   const monthOptions = Array.from(new Set([
